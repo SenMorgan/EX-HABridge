@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers import device_registry
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -18,8 +18,25 @@ from .const import (
 from .coordinator import LocoUpdateCoordinator
 
 if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
     from .excs_client import EXCSClient
     from .roster import EXCSRosterEntry
+
+
+def _via_device_info(hass: HomeAssistant, client: EXCSClient) -> dict[str, Any]:
+    """Return the DeviceInfo field linking a device to the EX-CommandStation."""
+    identifier = (DOMAIN, client.host)
+
+    # Home Assistant 2026.8 and newer
+    if hasattr(device_registry, "async_get_device_id_by_identifier"):
+        return {
+            "via_device_id": device_registry.async_get_device_id_by_identifier(
+                hass, identifier, config_entry_id=client.entry_id
+            )
+        }
+
+    # Older versions only support via_device
+    return {"via_device": identifier}
 
 
 class EXCSEntity(Entity):
@@ -32,7 +49,7 @@ class EXCSEntity(Entity):
         """Initialize the entity."""
         self._client = client
         self._attr_available = client.connected  # Available if client is connected
-        self._attr_device_info = DeviceInfo(
+        self._attr_device_info = device_registry.DeviceInfo(
             identifiers={(DOMAIN, client.host)},
             name="EX-CommandStation",
             manufacturer="DCC-EX",
@@ -89,11 +106,11 @@ class EXCSRosterEntity(CoordinatorEntity[LocoUpdateCoordinator]):
         self._loco = roster_entry
         self._client = client
         self._attr_available = client.connected  # Available if client is connected
-        self._attr_device_info = DeviceInfo(
+        self._attr_device_info = device_registry.DeviceInfo(
             identifiers={(DOMAIN, f"{client.host}_loco_{roster_entry.id}")},
             name=f"Loco {roster_entry.description or roster_entry.id}",
             manufacturer="DCC-EX",
             model=roster_entry.description or f"Locomotive {roster_entry.id}",
             model_id=str(roster_entry.id),
-            via_device=(DOMAIN, client.host),
+            **_via_device_info(coordinator.hass, client),
         )
