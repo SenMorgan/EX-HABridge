@@ -11,6 +11,7 @@ from asyncio import gather
 from typing import TYPE_CHECKING
 
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
+from homeassistant.helpers import device_registry as dr
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 
 from .const import DOMAIN
@@ -71,6 +72,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "client": client,
         "coordinators": coordinators,
     }
+
+    # Register the command station first so locos can link to it
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, client.host)},
+        name="EX-CommandStation",
+        manufacturer="DCC-EX",
+        model="EX-CommandStation",
+        sw_version=client.system_info.version,
+    )
 
     # Load platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
